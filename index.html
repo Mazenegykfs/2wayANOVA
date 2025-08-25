@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Two-Way ANOVA Data Analysis & Visualization</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Plotly.js CDN for interactive charts -->
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <!-- SheetJS CDN for XLSX file parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #E0F2F7; /* Light blue background */
+        }
+        .container {
+            max-width: 1200px;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 0.75rem; /* rounded-lg */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); /* shadow-md */
+            padding: 1.5rem; /* p-6 */
+            margin-bottom: 1.5rem; /* mb-6 */
+        }
+        .table-container {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        th, td {
+            border: 1px solid #e2e8f0; /* border-gray-200 */
+            padding: 0.75rem; /* p-3 */
+            text-align: left;
+        }
+        th {
+            background-color: #edf2f7; /* bg-gray-100 */
+            font-weight: 600; /* font-semibold */
+        }
+        .note-text {
+            font-size: 0.875rem; /* text-sm */
+            color: #6b7280; /* text-gray-500 */
+            margin-top: 0.5rem;
+        }
+        .select-group {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 1rem;
+        }
+        .select-group label {
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+        .select-group select {
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            background-color: #f9fafb;
+        }
+
+        /* Styles for draggable factor items */
+        .factor-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background-color: #f0f4f8; /* Light blue-gray */
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        .factor-item-buttons {
+            display: flex;
+            gap: 0.25rem;
+        }
+        .factor-item-button {
+            padding: 0.4rem;
+            border-radius: 0.3rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s;
+        }
+        .factor-item-button.move-up, .factor-item-button.move-down {
+            background-color: #a78bfa; /* Light purple */
+            color: white;
+        }
+        .factor-item-button.move-up:hover, .factor-item-button.move-down:hover {
+            background-color: #8b5cf6; /* Darker purple */
+        }
+        .factor-item-button.remove {
+            background-color: #ef4444; /* Red */
+            color: white;
+            font-weight: bold;
+        }
+        .factor-item-button.remove:hover {
+            background-color: #dc2626; /* Darker red */
+        }
+        .factor-item-label {
+            flex-grow: 1;
+            margin-right: 0.5rem;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <!-- Header -->
+    <header class="bg-blue-800 text-white p-4 rounded-lg shadow-md mb-6 text-center">
+        <h1 class="text-2xl font-bold">Developed by Dr. Mazen Badawy – Doctorate of English Teaching & Testing</h1>
+    </header>
+
+    <div class="container mx-auto">
+        <!-- Data Input Section -->
+        <div class="card">
+            <h2 class="text-2xl font-semibold mb-4 text-blue-800">Upload Your Data (XLSX)</h2>
+            <p class="mb-4 text-gray-700">
+                Please upload your experimental data in an XLSX file. The system will read the headers from the first sheet.
+            </p>
+            <input type="file" id="xlsxFile" accept=".xlsx, .xls" class="block w-full text-sm text-gray-500
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-green-50 file:text-green-700
+                hover:file:bg-green-100 cursor-pointer mb-4">
+            <div id="loadingMessage" class="hidden text-blue-600 font-medium mt-2">Loading and processing data...</div>
+            <div id="errorMessage" class="hidden text-red-600 font-medium mt-2"></div>
+        </div>
+
+        <!-- Column Mapping Section -->
+        <div class="card" id="columnMappingSection" style="display:none;">
+            <h2 class="text-2xl font-semibold mb-4 text-blue-800">Map Your Columns</h2>
+            <p class="mb-4 text-gray-700">
+                Select the column from your uploaded file that corresponds to each data type.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="select-group">
+                    <label for="factor1ColSelect">Factor 1:</label>
+                    <select id="factor1ColSelect"></select>
+                </div>
+                <div class="select-group">
+                    <label for="factor2ColSelect">Factor 2:</label>
+                    <select id="factor2ColSelect"></select>
+                </div>
+                <div class="select-group">
+                    <label for="replicationColSelect">Replication (Numerical ID):</label>
+                    <select id="replicationColSelect"></select>
+                </div>
+                <div class="select-group">
+                    <label for="yield1ColSelect">Yield 1 (Dependent Variable):</label>
+                    <select id="yield1ColSelect"></select>
+                </div>
+                 <div class="select-group">
+                    <label for="yield2ColSelect">Dependent Variable:</label> <!-- Changed from "Yield 2 (Dependent Variable):" -->
+                    <select id="yield2ColSelect"></select>
+                </div>
+            </div>
+            <button id="processDataBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300">
+                Process Data
+            </button>
+        </div>
+
+        <!-- Factor Order Specification Section (New) -->
+        <div class="card" id="factorOrderSection" style="display:none;">
+            <h2 class="text-2xl font-semibold mb-4 text-blue-800">Specify Factor Display Order</h2>
+            <p class="mb-4 text-gray-700">
+                Arrange the order of factor levels below. Removed levels will not be included in the analysis.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div>
+                    <h3 class="text-xl font-medium mb-3 text-blue-700">Factor 1 Levels:</h3>
+                    <div id="factor1OrderList" class="border border-gray-300 rounded-lg p-2 min-h-[100px]">
+                        <!-- Factor 1 levels will be inserted here dynamically -->
+                    </div>
+                    <button id="resetFactor1OrderBtn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300 mt-4">
+                        Reset Factor 1 Order
+                    </button>
+                </div>
+                <div>
+                    <h3 class="text-xl font-medium mb-3 text-blue-700">Factor 2 Levels:</h3>
+                    <div id="factor2OrderList" class="border border-gray-300 rounded-lg p-2 min-h-[100px]">
+                        <!-- Factor 2 levels will be inserted here dynamically -->
+                    </div>
+                    <button id="resetFactor2OrderBtn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300 mt-4">
+                        Reset Factor 2 Order
+                    </button>
+                </div>
+            </div>
+            <button id="applyOrderBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300">
+                Apply Order & Re-process
+            </button>
+        </div>
+
+
+        <!-- Analysis Results Section -->
+        <div id="analysisResults" style="display:none;">
+            <div class="card flex justify-end gap-2 mb-6">
+                <button id="exportXLSXBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300">
+                    Export All Tables to XLSX
+                </button>
+                <button id="copyTablesBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-300">
+                    Copy All Tables to Clipboard
+                </button>
+            </div>
+
+            <!-- Descriptive Statistics Section -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-blue-800">Descriptive Statistics by Treatment Combination</h2>
+                <p class="mb-4 text-gray-700">
+                    The following table shows the mean, standard deviation, and count of your dependent variables for each combination of the selected Factor 1 and Factor 2 treatments.
+                </p>
+                <div class="table-container max-h-96 overflow-y-auto rounded-lg border border-gray-200">
+                    <table id="descriptiveStats" class="min-w-full text-sm">
+                        <thead>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4" rowspan="2" id="descStatsFactor1Header">Factor 1</th>
+                                <th class="py-2 px-4" rowspan="2" id="descStatsFactor2Header">Factor 2</th>
+                                <th class="py-2 px-4 text-center" colspan="2" id="descStatsYield1Header">Mean Yield 1</th>
+                                <th class="py-2 px-4 text-center" colspan="2" id="descStatsYield2Header">Mean Yield 2</th>
+                                <th class="py-2 px-4" rowspan="2">N</th>
+                            </tr>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4 text-center">Mean</th>
+                                <th class="py-2 px-4 text-center">Std Dev</th>
+                                <th class="py-2 px-4 text-center">Mean</th>
+                                <th class="py-2 px-4 text-center">Std Dev</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Descriptive stats will be inserted here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- LSD Table Section -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-blue-800">LSD Values (Illustrative)</h2>
+                <p class="mb-4 text-gray-700">
+                    The following table presents **illustrative** Least Significant Difference (LSD) values for Factor 1, Factor 2, and their interaction.
+                    <span class="font-bold text-red-600">Note:</span> These values are generated as placeholders for demonstration.
+                    A full statistical ANOVA and post-hoc analysis are required to determine actual LSD values.
+                </p>
+                <div class="table-container max-h-96 overflow-y-auto rounded-lg border border-gray-200">
+                    <table id="lsdTable" class="min-w-full text-sm">
+                        <thead>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4" rowspan="2">Source</th>
+                                <th class="py-2 px-4 text-center" colspan="2">LSD Value</th>
+                            </tr>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4 text-center" id="lsdYield1Header">Yield 1</th>
+                                <th class="py-2 px-4 text-center" id="lsdYield2Header">Yield 2</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- LSD values will be inserted here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- ANOVA Summary Tables Section -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-blue-800">ANOVA Summary Tables (Illustrative)</h2>
+                <p class="mb-2 text-gray-700">
+                    These tables present the data in formats commonly seen in ANOVA results, showing main effects and interaction effects.
+                </p>
+                <p class="note-text mb-4">
+                    <span class="font-bold text-red-600">Note:</span> The numerical mean values are **calculated dynamically from your data**. The 'a, b, c' letters (representing hypothetical post-hoc groupings) are **dynamically assigned based on the rank of the calculated means**. The '*, **' significance symbols are **illustrative placeholders only**. A full statistical ANOVA and post-hoc analysis (e.g., Tukey's HSD) are required to determine actual significance and group differences, and are best performed using dedicated statistical software (e.g., R, Python, SPSS).
+                </p>
+
+                <h3 class="text-xl font-medium mb-3 text-blue-700">Main Effects</h3>
+                <div class="table-container rounded-lg border border-gray-200">
+                    <table id="mainEffectsTable" class="min-w-full text-sm">
+                        <thead>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4" colspan="2" rowspan="2">Treatment</th>
+                                <th class="py-2 px-4 text-center" colspan="2">Grain yield (t/ha)</th>
+                            </tr>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4 text-center" id="mainEffectsYield1Header">Grain yield 2023</th>
+                                <th class="py-2 px-4 text-center" id="mainEffectsYield2Header">Grain yield 2024</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Main effects data will be inserted here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3 class="text-xl font-medium mt-6 mb-3 text-blue-700">Interaction Effects (<span id="interactionTableFactor2Label">Factor 2</span> x <span id="interactionTableFactor1Label">Factor 1</span>)</h3>
+                <div class="table-container rounded-lg border border-gray-200">
+                    <table id="interactionEffectsTable" class="min-w-full text-sm">
+                        <thead>
+                            <tr class="sticky top-0 bg-gray-100">
+                                <th class="py-2 px-4" rowspan="3">Treatment</th>
+                                <th class="py-2 px-4 text-center" colspan="Y" id="intYield2ColHeader">Grain yield 2024</th>
+                                <th class="py-2 px-4 text-center" colspan="Y" id="intYield1ColHeader">Grain yield 2023</th>
+                            </tr>
+                            <tr class="bg-gray-100 sticky top-[34px]" id="intFactor1WHeadersRow">
+                                <!-- These will be populated dynamically -->
+                            </tr>
+                            <tr class="bg-gray-100 sticky top-[68px]" id="interactionFactor1LevelsRow">
+                                <!-- Factor 1 levels for Yield 2 and Yield 1 -->
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Interaction data will be inserted here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- Visualizations Section -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-blue-800">Visualizations</h2>
+                <p class="mb-4 text-gray-700">
+                    Explore the distribution and average yield across your experimental groups with these interactive charts.
+                </p>
+                <div class="flex flex-col lg:flex-row gap-6">
+                    <div class="w-full lg:w-1/2 rounded-lg bg-gray-50 p-4 shadow-sm">
+                        <h3 class="text-xl font-medium mb-3 text-blue-700"><span id="boxPlotYield1Header">Yield 1</span> Box Plots by Treatment</h3>
+                        <div id="boxPlot1" class="w-full h-[500px]"></div>
+                    </div>
+                    <div class="w-full lg:w-1/2 rounded-lg bg-gray-50 p-4 shadow-sm">
+                        <h3 class="text-xl font-medium mb-3 text-blue-700">Mean <span id="barChartYield1Header">Yield 1</span> by Treatment Combination</h3>
+                        <div id="barChart1" class="w-full h-[500px]"></div>
+                    </div>
+                </div>
+                 <div class="flex flex-col lg:flex-row gap-6 mt-6">
+                    <div class="w-full lg:w-1/2 rounded-lg bg-gray-50 p-4 shadow-sm">
+                        <h3 class="text-xl font-medium mb-3 text-blue-700"><span id="boxPlotYield2Header">Yield 2</span> Box Plots by Treatment</h3>
+                        <div id="boxPlot2" class="w-full h-[500px]"></div>
+                    </div>
+                    <div class="w-full lg:w-1/2 rounded-lg bg-gray-50 p-4 shadow-sm">
+                        <h3 class="text-xl font-medium mb-3 text-blue-700">Mean <span id="barChartYield2Header">Yield 2</span> by Treatment Combination</h3>
+                        <div id="barChart2" class="w-full h-[500px]"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentRawData = [];
+        let allHeaders = [];
+        let selectedFactor1Col = '';
+        let selectedFactor2Col = '';
+        let selectedReplicationCol = '';
+        let selectedYield1Col = '';
+        let selectedYield2Col = '';
+
+        // New global variables for custom factor order
+        let customFactor1Order = [];
+        let customFactor2Order = [];
+
+        // Store original unique factor levels to reset to
+        let originalFactor1Levels = [];
+        let originalFactor2Levels = [];
+
+
+        // Default data structure now includes both yield columns
+        const defaultRawData = [
+            {"factor1": "100% AOWU", "factor2": "Control", "rep": 1, "Grain yield 2023": 9.74, "Grain yield 2024": 10.66},
+            {"factor1": "100% AOWU", "factor2": "Control", "rep": 2, "Grain yield 2023": 9.53, "Grain yield 2024": 10.53},
+            {"factor1": "100% AOWU", "factor2": "Control", "rep": 3, "Grain yield 2023": 9.66, "Grain yield 2024": 10.59},
+            {"factor1": "100% AOWU", "factor2": "Kaolin", "rep": 1, "Grain yield 2023": 10.03, "Grain yield 2024": 10.89},
+            {"factor1": "100% AOWU", "factor2": "Kaolin", "rep": 2, "Grain yield 2023": 9.97, "Grain yield 2024": 10.83},
+            {"factor1": "100% AOWU", "factor2": "Kaolin", "rep": 3, "Grain yield 2023": 10, "Grain yield 2024": 10.86},
+            {"factor1": "100% AOWU", "factor2": "Amino acids", "rep": 1, "Grain yield 2023": 10.35, "Grain yield 2024": 11.23},
+            {"factor1": "100% AOWU", "factor2": "Amino acids", "rep": 2, "Grain yield 2023": 10.42, "Grain yield 2024": 11.31},
+            {"factor1": "100% AOWU", "factor2": "Amino acids", "rep": 3, "Grain_yield2023": 10.45, "Grain yield 2024": 11.34},
+            {"factor1": "100% AOWU", "factor2": "Kaolin+amino acids", "rep": 1, "Grain yield 2023": 11.39, "Grain yield 2024": 12.3},
+            {"factor1": "100% AOWU", "factor2": "Kaolin+amino acids", "rep": 2, "Grain yield 2023": 11.53, "Grain yield 2024": 12.44},
+            {"factor1": "100% AOWU", "factor2": "Kaolin+amino acids", "rep": 3, "Grain yield 2023": 11.35, "Grain yield 2024": 12.26},
+            {"factor1": "90% AOWU", "factor2": "Control", "rep": 1, "Grain yield 2023": 8.68, "Grain yield 2024": 9.55},
+            {"factor1": "90% AOWU", "factor2": "Control", "rep": 2, "Grain yield 2023": 8.54, "Grain yield 2024": 9.41},
+            {"factor1": "90% AOWU", "factor2": "Control", "rep": 3, "Grain yield 2023": 8.67, "Grain yield 2024": 9.54},
+            {"factor1": "90% AOWU", "factor2": "Kaolin", "rep": 1, "Grain yield 2023": 9.67, "Grain yield 2024": 10.59},
+            {"factor1": "90% AOWU", "factor2": "Kaolin", "rep": 2, "Grain yield 2023": 9.79, "Grain yield 2024": 10.71},
+            {"factor1": "90% AOWU", "factor2": "Kaolin", "rep": 3, "Grain yield 2023": 9.88, "Grain yield 2024": 10.80},
+            {"factor1": "90% AOWU", "factor2": "Amino acids", "rep": 1, "Grain yield 2023": 10.29, "Grain yield 2024": 11.19},
+            {"factor1": "90% AOWU", "factor2": "Amino acids", "rep": 2, "Grain yield 2023": 10.16, "Grain yield 2024": 11.06},
+            {"factor1": "90% AOWU", "factor2": "Amino acids", "rep": 3, "Grain yield 2023": 10.24, "Grain yield 2024": 11.14},
+            {"factor1": "90% AOWU", "factor2": "Kaolin+amino acids", "rep": 1, "Grain yield 2023": 11.2, "Grain yield 2024": 12.11},
+            {"factor1": "90% AOWU", "factor2": "Kaolin+amino acids", "rep": 2, "Grain yield 2023": 11.22, "Grain yield 2024": 12.13},
+            {"factor1": "90% AOWU", "factor2": "Kaolin+amino acids", "rep": 3, "Grain yield 2023": 11.23, "Grain yield 2024": 12.14},
+            {"factor1": "80% AOWU", "factor2": "Control", "rep": 1, "Grain yield 2023": 7.49, "Grain yield 2024": 8.24},
+            {"factor1": "80% AOWU", "factor2": "Control", "rep": 2, "Grain yield 2023": 7.28, "Grain yield 2024": 8.03},
+            {"factor1": "80% AOWU", "factor2": "Control", "rep": 3, "Grain yield 2023": 7.51, "Grain yield 2024": 8.26},
+            {"factor1": "80% AOWU", "factor2": "Kaolin", "rep": 1, "Grain yield 2023": 7.87, "Grain yield 2024": 8.66},
+            {"factor1": "80% AOWU", "factor2": "Kaolin", "rep": 2, "Grain yield 2023": 7.85, "Grain yield 2024": 8.64},
+            {"factor1": "80% AOWU", "factor2": "Kaolin", "rep": 3, "Grain yield 2023": 7.89, "Grain yield 2024": 8.68},
+            {"factor1": "80% AOWU", "factor2": "Amino acids", "rep": 1, "Grain yield 2023": 8.6, "Grain yield 2024": 9.46},
+            {"factor1": "80% AOWU", "factor2": "Amino acids", "rep": 2, "Grain yield 2023": 8.87, "Grain yield 2024": 9.75},
+            {"factor1": "80% AOWU", "factor2": "Amino acids", "rep": 3, "Grain yield 2023": 9.36, "Grain yield 2024": 10.29},
+            {"factor1": "80% AOWU", "factor2": "Kaolin+amino acids", "rep": 1, "Grain yield 2023": 9.34, "Grain yield 2024": 10.27},
+            {"factor1": "80% AOWU", "rep": 2, "Grain yield 2023": 9.23, "Grain yield 2024": 10.15},
+            {"factor1": "80% AOWU", "rep": 3, "Grain yield 2023": 9.42, "Grain yield 2024": 10.36}
+        ];
+        // Default column names for the default data, used for initial setup
+        const defaultColNames = {
+            factor1: "factor1", // Updated to match sample Excel
+            factor2: "factor2", // Updated to match sample Excel
+            yield1: "Grain yield 2023",
+            yield2: "Grain yield 2024",
+            replication: "rep" // Updated to match sample Excel
+        };
+
+
+        // Function to calculate mean
+        function calculateMean(arr) {
+            if (arr.length === 0) return 0;
+            const sum = arr.reduce((acc, val) => acc + val, 0);
+            return sum / arr.length;
+        }
+
+        // Function to calculate standard deviation
+        function calculateStdDev(arr) {
+            if (arr.length <= 1) return 0;
+            const mean = calculateMean(arr);
+            const sumOfSquares = arr.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0);
+            return Math.sqrt(sumOfSquares / (arr.length - 1));
+        }
+
+        // --- Factor Order Management Functions ---
+        function moveItem(factorType, index, direction) {
+            const arr = factorType === 'factor1' ? customFactor1Order : customFactor2Order;
+            if (direction === 'up' && index > 0) {
+                [arr[index], arr[index - 1]] = [arr[index - 1], arr[index]];
+            } else if (direction === 'down' && index < arr.length - 1) {
+                [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+            }
+            populateFactorOrderLists();
+        }
+
+        function removeItem(factorType, index) {
+            const arr = factorType === 'factor1' ? customFactor1Order : customFactor2Order;
+            arr.splice(index, 1);
+            populateFactorOrderLists();
+        }
+
+        function resetOrder(factorType) {
+            if (factorType === 'factor1') {
+                customFactor1Order = [...originalFactor1Levels];
+            } else {
+                customFactor2Order = [...originalFactor2Levels];
+            }
+            populateFactorOrderLists();
+        }
+
+        function populateFactorOrderLists() {
+            const factor1ListDiv = document.getElementById('factor1OrderList');
+            const factor2ListDiv = document.getElementById('factor2OrderList');
+
+            factor1ListDiv.innerHTML = '';
+            factor2ListDiv.innerHTML = '';
+
+            customFactor1Order.forEach((level, index) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'factor-item';
+                itemDiv.innerHTML = `
+                    <span class="factor-item-label">${level}</span>
+                    <div class="factor-item-buttons">
+                        <button class="factor-item-button move-up" data-factor-type="factor1" data-index="${index}" title="Move Up">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.56L5.28 9.78a.75.75 0 01-1.06-1.06l5-5a.75.75 0 011.06 0l5 5a.75.75 0 11-1.06 1.06L10.75 5.56v10.69c0 .414-.336.75-.75.75z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                        <button class="factor-item-button move-down" data-factor-type="factor1" data-index="${index}" title="Move Down">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.69l4.72-4.22a.75.75 0 111.06 1.06l-5 5a.75.75 0 01-1.06 0l-5-5a.75.75 0 111.06-1.06l4.22 4.72V3.75A.75.75 0 0110 3z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                        <button class="factor-item-button remove" data-factor-type="factor1" data-index="${index}" title="Remove">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                factor1ListDiv.appendChild(itemDiv);
+            });
+
+            customFactor2Order.forEach((level, index) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'factor-item';
+                itemDiv.innerHTML = `
+                    <span class="factor-item-label">${level}</span>
+                    <div class="factor-item-buttons">
+                        <button class="factor-item-button move-up" data-factor-type="factor2" data-index="${index}" title="Move Up">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.56L5.28 9.78a.75.75 0 01-1.06-1.06l5-5a.75.75 0 011.06 0l5 5a.75.75 0 11-1.06 1.06L10.75 5.56v10.69c0 .414-.336.75-.75.75z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                        <button class="factor-item-button move-down" data-factor-type="factor2" data-index="${index}" title="Move Down">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.69l4.72-4.22a.75.75 0 111.06 1.06l-5 5a.75.75 0 01-1.06 0l-5-5a.75.75 0 111.06-1.06l4.22 4.72V3.75A.75.75 0 0110 3z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                        <button class="factor-item-button remove" data-factor-type="factor2" data-index="${index}" title="Remove">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                factor2ListDiv.appendChild(itemDiv);
+            });
+
+            // Attach event listeners to the new buttons
+            document.querySelectorAll('.factor-item-button.move-up').forEach(button => {
+                button.onclick = (e) => {
+                    const type = e.currentTarget.dataset.factorType;
+                    const index = parseInt(e.currentTarget.dataset.index);
+                    moveItem(type, index, 'up');
+                };
+            });
+            document.querySelectorAll('.factor-item-button.move-down').forEach(button => {
+                button.onclick = (e) => {
+                    const type = e.currentTarget.dataset.factorType;
+                    const index = parseInt(e.currentTarget.dataset.index);
+                    moveItem(type, index, 'down');
+                };
+            });
+            document.querySelectorAll('.factor-item-button.remove').forEach(button => {
+                button.onclick = (e) => {
+                    const type = e.currentTarget.dataset.factorType;
+                    const index = parseInt(e.currentTarget.dataset.index);
+                    removeItem(type, index);
+                };
+            });
+        }
+
+
+        // Process data for descriptive statistics and plotting
+        function processData(data, factor1Col, factor2Col, yield1Col, yield2Col) {
+            const result = {
+                factor1Levels: [], // Will be set from customFactor1Order
+                factor2Levels: [], // Will be set from customFactor2Order
+                yield1Stats: { combinations: [], factor1: [], factor2: [] },
+                yield2Stats: { combinations: [], factor1: [], factor2: [] }
+            };
+
+            const groupedDataYield1 = {};
+            const groupedDataYield2 = {};
+            const factor1MeansYield1 = {};
+            const factor2MeansYield1 = {};
+            const factor1MeansYield2 = {};
+            const factor2MeansYield2 = {};
+
+            data.forEach(row => {
+                const factor1Value = row[factor1Col];
+                const factor2Value = row[factor2Col];
+                const yield1Value = parseFloat(row[yield1Col]);
+                const yield2Value = parseFloat(row[yield2Col]);
+
+                // Ensure data is valid before processing and that factors are in the current custom order
+                if (factor1Value === undefined || factor2Value === undefined || isNaN(yield1Value) || isNaN(yield2Value) ||
+                    !customFactor1Order.includes(factor1Value) || !customFactor2Order.includes(factor2Value)) {
+                    // console.warn(`Skipping row due to missing or invalid data or excluded factor:`, row);
+                    return;
+                }
+
+                const key = `${factor1Value}_${factor2Value}`;
+
+                // Process for Yield 1
+                if (!groupedDataYield1[key]) {
+                    groupedDataYield1[key] = { factor1: factor1Value, factor2: factor2Value, yields: [] };
+                }
+                groupedDataYield1[key].yields.push(yield1Value);
+                if (!factor1MeansYield1[factor1Value]) factor1MeansYield1[factor1Value] = [];
+                factor1MeansYield1[factor1Value].push(yield1Value);
+                if (!factor2MeansYield1[factor2Value]) factor2MeansYield1[factor2Value] = [];
+                factor2MeansYield1[factor2Value].push(yield1Value);
+
+                // Process for Yield 2
+                if (!groupedDataYield2[key]) {
+                    groupedDataYield2[key] = { factor1: factor1Value, factor2: factor2Value, yields: [] };
+                }
+                groupedDataYield2[key].yields.push(yield2Value);
+                if (!factor1MeansYield2[factor1Value]) factor1MeansYield2[factor1Value] = [];
+                factor1MeansYield2[factor1Value].push(yield2Value);
+                if (!factor2MeansYield2[factor2Value]) factor2MeansYield2[factor2Value] = [];
+                factor2MeansYield2[factor2Value].push(yield2Value);
+            });
+
+            // Set factorLevels from the custom orders (only including levels that were not removed)
+            result.factor1Levels = [...customFactor1Order];
+            result.factor2Levels = [...customFactor2Order];
+
+
+            // Calculate stats for Yield 1
+            result.yield1Stats.combinations = Object.values(groupedDataYield1).map(group => ({
+                factor1: group.factor1, factor2: group.factor2,
+                mean: calculateMean(group.yields).toFixed(2),
+                stdDev: calculateStdDev(group.yields).toFixed(2),
+                n: group.yields.length,
+                rawYields: group.yields
+            }));
+            result.yield1Stats.factor1 = Object.keys(factor1MeansYield1).map(factor1 => ({
+                factor: factor1, mean: calculateMean(factor1MeansYield1[factor1]).toFixed(2)
+            }));
+            result.yield1Stats.factor2 = Object.keys(factor2MeansYield1).map(factor2 => ({
+                factor: factor2, mean: calculateMean(factor2MeansYield1[factor2]).toFixed(2)
+            }));
+
+            // Calculate stats for Yield 2
+            result.yield2Stats.combinations = Object.values(groupedDataYield2).map(group => ({
+                factor1: group.factor1, factor2: group.factor2,
+                mean: calculateMean(group.yields).toFixed(2),
+                stdDev: calculateStdDev(group.yields).toFixed(2),
+                n: group.yields.length,
+                rawYields: group.yields
+            }));
+            result.yield2Stats.factor1 = Object.keys(factor1MeansYield2).map(factor1 => ({
+                factor: factor1, mean: calculateMean(factor1MeansYield2[factor1]).toFixed(2)
+            }));
+            result.yield2Stats.factor2 = Object.keys(factor2MeansYield2).map(factor2 => ({
+                factor: factor2, mean: calculateMean(factor2MeansYield2[factor2]).toFixed(2)
+            }));
+
+            // Calculate overall means for illustrative LSD (only considering *included* levels)
+            const allYield1Values = data
+                .filter(row => customFactor1Order.includes(row[factor1Col]) && customFactor2Order.includes(row[factor2Col]))
+                .map(row => parseFloat(row[yield1Col])).filter(val => !isNaN(val));
+            const allYield2Values = data
+                .filter(row => customFactor1Order.includes(row[factor1Col]) && customFactor2Order.includes(row[factor2Col]))
+                .map(row => parseFloat(row[yield2Col])).filter(val => !isNaN(val));
+
+            const overallMeanYield1 = calculateMean(allYield1Values);
+            const overallMeanYield2 = calculateMean(allYield2Values);
+
+            // Illustrative LSD values (placeholders)
+            result.lsdValues = {
+                factor1: {
+                    yield1: (overallMeanYield1 * 0.05).toFixed(2), // 5% of overall mean
+                    yield2: (overallMeanYield2 * 0.05).toFixed(2)
+                },
+                factor2: {
+                    yield1: (overallMeanYield1 * 0.04).toFixed(2), // 4% of overall mean
+                    yield2: (overallMeanYield2 * 0.04).toFixed(2)
+                },
+                interaction: {
+                    yield1: (overallMeanYield1 * 0.06).toFixed(2), // 6% of overall mean
+                    yield2: (overallMeanYield2 * 0.06).toFixed(2)
+                }
+            };
+
+            return result;
+        }
+
+        // Display descriptive statistics in table
+        function displayDescriptiveStats(stats, factor1ColName, factor2ColName, yield1ColName, yield2ColName) {
+            const tbody = document.querySelector('#descriptiveStats tbody');
+            tbody.innerHTML = ''; // Clear existing data
+
+            document.getElementById('descStatsFactor1Header').textContent = factor1ColName;
+            document.getElementById('descStatsFactor2Header').textContent = factor2ColName;
+            document.getElementById('descStatsYield1Header').textContent = yield1ColName;
+            document.getElementById('descStatsYield2Header').textContent = yield2ColName;
+
+            // Use the custom sorted factor levels
+            const sortedCombinations = [];
+            stats.factor1Levels.forEach(f1Level => {
+                stats.factor2Levels.forEach(f2Level => {
+                    const combo = stats.yield1Stats.combinations.find(s => s.factor1 === f1Level && s.factor2 === f2Level);
+                    if (combo) sortedCombinations.push(combo);
+                });
+            });
+
+
+            sortedCombinations.forEach(stat1 => {
+                const stat2 = stats.yield2Stats.combinations.find(s => s.factor1 === stat1.factor1 && s.factor2 === stat1.factor2);
+                if (!stat2) {
+                    console.warn(`No matching Yield 2 stats found for combination: ${stat1.factor1} - ${stat1.factor2}`);
+                    return;
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="py-2 px-4">${stat1.factor1}</td>
+                    <td class="py-2 px-4">${stat1.factor2}</td>
+                    <td class="py-2 px-4 text-center">${stat1.mean}</td>
+                    <td class="py-2 px-4 text-center">${stat1.stdDev}</td>
+                    <td class="py-2 px-4 text-center">${stat2.mean}</td>
+                    <td class="py-2 px-4 text-center">${stat2.stdDev}</td>
+                    <td class="py-2 px-4 text-center">${stat1.n}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Display LSD Table
+        function displayLSDTable(lsdValues, yield1ColName, yield2ColName) {
+            const tbody = document.querySelector('#lsdTable tbody');
+            tbody.innerHTML = ''; // Clear existing data
+
+            document.getElementById('lsdYield1Header').textContent = yield1ColName;
+            document.getElementById('lsdYield2Header').textContent = yield2ColName;
+
+            const lsdData = [
+                { source: 'Factor 1', yield1: lsdValues.factor1.yield1, yield2: lsdValues.factor1.yield2 },
+                { source: 'Factor 2', yield1: lsdValues.factor2.yield1, yield2: lsdValues.factor2.yield2 },
+                { source: 'Interaction', yield1: lsdValues.interaction.yield1, yield2: lsdValues.interaction.yield2 }
+            ];
+
+            lsdData.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="py-2 px-4">${item.source}</td>
+                    <td class="py-2 px-4 text-center">${item.yield1}</td>
+                    <td class="py-2 px-4 text-center">${item.yield2}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+
+        // Display Main Effects table
+        function displayMainEffectsTable(stats, factor1ColName, factor2ColName, yield1ColName, yield2ColName) {
+            const mainEffectsTableBody = document.querySelector('#mainEffectsTable tbody');
+            mainEffectsTableBody.innerHTML = ''; // Clear previous content
+
+            document.getElementById('mainEffectsYield1Header').textContent = yield1ColName;
+            document.getElementById('mainEffectsYield2Header').textContent = yield2ColName;
+
+            // Helper for dynamic letter assignment
+            const getRankedLetters = (data) => {
+                const sorted = [...data].sort((a, b) => parseFloat(b.mean) - parseFloat(a.mean));
+                const letters = {};
+                sorted.forEach((item, index) => {
+                    letters[item.factor] = String.fromCharCode(97 + index);
+                });
+                return letters;
+            };
+
+            const factor1Letters1 = getRankedLetters(stats.yield1Stats.factor1);
+            const factor2Letters1 = getRankedLetters(stats.yield1Stats.factor2);
+            const factor1Letters2 = getRankedLetters(stats.yield2Stats.factor1);
+            const factor2Letters2 = getRankedLetters(stats.yield2Stats.factor2);
+
+            // Dynamically get unique Factor 1 levels (already sorted by customFactor1Order)
+            const uniqueFactor1Levels = stats.factor1Levels;
+
+            // Populate Factor 1 means
+            mainEffectsTableBody.appendChild(createMainEffectHeaderRow(`${factor1ColName} ( A )`)); // Factor 1 header without rowspan
+            uniqueFactor1Levels.forEach(factor1 => {
+                const meanObj1 = stats.yield1Stats.factor1.find(s => s.factor === factor1);
+                const meanObj2 = stats.yield2Stats.factor1.find(s => s.factor === factor1);
+                mainEffectsTableBody.appendChild(
+                    createMainEffectDataRow(
+                        factor1,
+                        `${meanObj1 ? meanObj1.mean : 'N/A'}${meanObj1 ? (factor1Letters1[factor1] || '') : ''}`,
+                        `${meanObj2 ? meanObj2.mean : 'N/A'}${meanObj2 ? (factor1Letters2[factor1] || '') : ''}`
+                    )
+                );
+            });
+            mainEffectsTableBody.appendChild(createMainEffectFTestRow('f. test', '**', '**')); // F-test for Factor 1
+            mainEffectsTableBody.appendChild(createMainEffectSeparatorRow());
+
+            // Dynamically get unique Factor 2 levels (already sorted by customFactor2Order)
+            const uniqueFactor2Levels = stats.factor2Levels;
+
+            // Populate Factor 2 means
+            mainEffectsTableBody.appendChild(createMainEffectHeaderRow(`${factor2ColName} ( K )`)); // Factor 2 header without rowspan
+            uniqueFactor2Levels.forEach(factor2 => {
+                const meanObj1 = stats.yield1Stats.factor2.find(s => s.factor === factor2);
+                const meanObj2 = stats.yield2Stats.factor2.find(s => s.factor === factor2);
+                mainEffectsTableBody.appendChild(
+                    createMainEffectDataRow(
+                        factor2,
+                        `${meanObj1 ? meanObj1.mean : 'N/A'}${meanObj1 ? (factor2Letters1[factor2] || '') : ''}`,
+                        `${meanObj2 ? meanObj2.mean : 'N/A'}${meanObj2 ? (factor2Letters2[factor2] || '') : ''}`
+                    )
+                );
+            });
+            mainEffectsTableBody.appendChild(createMainEffectFTestRow('f. test', '**', '**')); // F-test for Factor 2
+            mainEffectsTableBody.appendChild(createMainEffectSeparatorRow());
+
+            // Interactions row
+            mainEffectsTableBody.appendChild(createMainEffectHeaderRow('Interactions')); // Interactions header without rowspan
+            mainEffectsTableBody.appendChild(createMainEffectDataRow('A X K', '*', '**', true)); // Interaction F-test
+
+            // Helper functions for creating rows in main effects table
+            function createMainEffectHeaderRow(label) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="font-semibold py-2 px-4" colspan="2">${label}</td>
+                    <td class="py-2 px-4"></td>
+                    <td class="py-2 px-4"></td>
+                `;
+                return tr;
+            }
+
+            function createMainEffectDataRow(label, yield1Value, yield2Value, isInteractionRow = false) {
+                const tr = document.createElement('tr');
+                if (isInteractionRow) { // Special handling for the A X K row to avoid empty cells on left
+                     tr.innerHTML = `
+                        <td class="py-2 px-4" colspan="2">${label}</td>
+                        <td class="py-2 px-4 text-center">${yield1Value}</td>
+                        <td class="py-2 px-4 text-center">${yield2Value}</td>
+                    `;
+                } else {
+                    tr.innerHTML = `
+                        <td class="py-2 px-4"></td>
+                        <td class="py-2 px-4">${label}</td>
+                        <td class="py-2 px-4 text-center">${yield1Value}</td>
+                        <td class="py-2 px-4 text-center">${yield2Value}</td>
+                    `;
+                }
+                return tr;
+            }
+
+            function createMainEffectFTestRow(label, ftest1Value, ftest2Value) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="py-2 px-4">${label}</td> <!-- f. test in the first column -->
+                    <td class="py-2 px-4"></td> <!-- Empty cell in the second column -->
+                    <td class="py-2 px-4 text-center">${ftest1Value}</td>
+                    <td class="py-2 px-4 text-center">${ftest2Value}</td>
+                `;
+                return tr;
+            }
+
+            function createMainEffectSeparatorRow() {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td colspan="4" class="py-2 px-4 bg-gray-50"></td>';
+                return tr;
+            }
+        }
+
+
+        // Display Interaction Effects table (Factor 2 as rows, Factor 1 as columns)
+        function displayInteractionEffectsTable(stats, factor1ColName, factor2ColName, yield1ColName, yield2ColName) {
+            const tbody = document.querySelector('#interactionEffectsTable tbody');
+            const intYield2ColHeader = document.getElementById('intYield2ColHeader'); // Grain yield 2024
+            const intYield1ColHeader = document.getElementById('intYield1ColHeader'); // Grain yield 2023
+            const intFactor1WHeadersRow = document.getElementById('intFactor1WHeadersRow'); // Row for factor1 (W) headers
+            const interactionFactor1LevelsRow = document.getElementById('interactionFactor1LevelsRow'); // Row for Factor 1 levels
+
+            tbody.innerHTML = ''; // Clear existing data
+            intFactor1WHeadersRow.innerHTML = ''; // Clear existing Factor 1 (W) headers
+            interactionFactor1LevelsRow.innerHTML = ''; // Clear existing Factor 1 levels
+
+            // Update labels in the heading text (outside the table headers)
+            document.getElementById('interactionTableFactor1Label').textContent = factor1ColName;
+            document.getElementById('interactionTableFactor2Label').textContent = factor2ColName;
+
+            // Dynamically get unique Factor 1 levels from processed data (already sorted)
+            const uniqueFactor1Levels = stats.factor1Levels;
+            const uniqueFactor2Levels = stats.factor2Levels;
+
+            // Calculate colspans
+            const cellsPerFactor1Level = 1; // Each Factor 1 level gets 1 column for each yield
+            const cellsPerYieldSection = uniqueFactor1Levels.length * cellsPerFactor1Level; // e.g., 3 for 100% AOWU, 80% AOWU, 90% AOWU
+
+            // Second header row: Grain yield 2024, Grain yield 2023
+            // Add an empty <th> to shift content to the right
+            const secondHeaderRow = document.querySelector('#interactionEffectsTable thead tr:nth-child(1)'); // This is the row with 'Treatment' and yield headers
+            if (secondHeaderRow.children.length === 3) { // Check if only Treatment, Yield2, Yield1 headers are present
+                const emptyTh = document.createElement('th');
+                emptyTh.className = 'py-2 px-4';
+                secondHeaderRow.insertBefore(emptyTh, secondHeaderRow.children[1]); // Insert before intYield2ColHeader
+            }
+
+
+            // Set colspans for main headers
+            if (intYield2ColHeader) {
+                intYield2ColHeader.setAttribute('colspan', cellsPerYieldSection);
+                intYield2ColHeader.textContent = yield2ColName; // Use actual selected yield name
+            }
+            if (intYield1ColHeader) {
+                intYield1ColHeader.setAttribute('colspan', cellsPerYieldSection);
+                intYield1ColHeader.textContent = yield1ColName; // Use actual selected yield name
+            }
+
+
+            // Populate Factor 1 (W) headers row (now the 3rd header row)
+            // Add an empty <th> for alignment with the 'Treatment' column header (which has rowspan 3)
+            const emptyCornerThFactor1W = document.createElement('th');
+            emptyCornerThFactor1W.className = 'py-2 px-4';
+            intFactor1WHeadersRow.appendChild(emptyCornerThFactor1W);
+
+            // Add 'factor1 (W)' header for Yield 2 (first in the image)
+            const factor1WHeaderYield2 = document.createElement('th');
+            factor1WHeaderYield2.className = 'py-2 px-4 text-center';
+            factor1WHeaderYield2.setAttribute('colspan', cellsPerYieldSection);
+            factor1WHeaderYield2.textContent = `${factor1ColName} (W)`;
+            intFactor1WHeadersRow.appendChild(factor1WHeaderYield2);
+
+            // Add 'factor1 (W)' header for Yield 1 (second in the image)
+            const factor1WHeaderYield1 = document.createElement('th');
+            factor1WHeaderYield1.className = 'py-2 px-4 text-center';
+            factor1WHeaderYield1.setAttribute('colspan', cellsPerYieldSection);
+            factor1WHeaderYield1.textContent = `${factor1ColName} (W)`;
+            intFactor1WHeadersRow.appendChild(factor1WHeaderYield1);
+
+
+            // Populate Factor 1 levels row (now the 4th header row)
+            // Add an empty <th> for alignment with the 'Treatment' column header
+            const emptyCornerThLevels = document.createElement('th');
+            emptyCornerThLevels.className = 'py-2 px-4';
+            interactionFactor1LevelsRow.appendChild(emptyCornerThLevels);
+
+            // Add dynamic Factor 1 levels for Yield 2 (first in the image)
+            uniqueFactor1Levels.forEach(factor1 => {
+                const th = document.createElement('th');
+                th.className = 'py-2 px-4 text-center';
+                th.textContent = factor1;
+                interactionFactor1LevelsRow.appendChild(th);
+            });
+            // Add dynamic Factor 1 levels for Yield 1 (second in the image)
+            uniqueFactor1Levels.forEach(factor1 => {
+                const th = document.createElement('th');
+                th.className = 'py-2 px-4 text-center';
+                th.textContent = factor1;
+                interactionFactor1LevelsRow.appendChild(th);
+            });
+
+
+            // Populate table body
+            uniqueFactor2Levels.forEach(factor2 => {
+                const tr = document.createElement('tr');
+                let rowHtml = `<td class="font-semibold py-2 px-4">${factor2}</td>`; // Factor 2 value for the row
+
+                // Add data for Yield 2 (first in the image)
+                uniqueFactor1Levels.forEach(factor1 => {
+                    const combination = stats.yield2Stats.combinations.find(s => s.factor1 === factor1 && s.factor2 === factor2);
+                    const meanValue = combination ? combination.mean : 'N/A';
+                    rowHtml += `<td class="py-2 px-4 text-center">${meanValue}</td>`;
+                });
+
+                // Add data for Yield 1 (second in the image)
+                uniqueFactor1Levels.forEach(factor1 => {
+                    const combination = stats.yield1Stats.combinations.find(s => s.factor1 === factor1 && s.factor2 === factor2);
+                    const meanValue = combination ? combination.mean : 'N/A';
+                    rowHtml += `<td class="py-2 px-4 text-center">${meanValue}</td>`;
+                });
+
+                tr.innerHTML = rowHtml;
+                tbody.appendChild(tr);
+            });
+        }
+
+
+        // Create Box Plot for a specific yield
+        function createBoxPlot(stats, factor1ColName, factor2ColName, yieldColName, plotId, statsData) {
+            const traces = [];
+            // Use factor levels from the overall stats object for consistency
+            const uniqueFactor1Levels = stats.factor1Levels;
+            const uniqueFactor2Levels = stats.factor2Levels;
+
+            const colors = [
+                '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
+            ];
+            let colorIndex = 0;
+
+            // Update header text dynamically for the plot section
+            const plotHeaderElement = document.getElementById(`boxPlot${plotId.replace('boxPlot', '')}Header`);
+            if (plotHeaderElement) {
+                plotHeaderElement.textContent = yieldColName;
+            }
+
+
+            uniqueFactor1Levels.forEach(factor1 => {
+                uniqueFactor2Levels.forEach(factor2 => {
+                    // Find combination data specifically for the current yield
+                    const groupStats = statsData.combinations.find(s => s.factor1 === factor1 && s.factor2 === factor2);
+                    if (groupStats && groupStats.rawYields.length > 0) {
+                        traces.push({
+                            y: groupStats.rawYields,
+                            type: 'box',
+                            name: `${factor2} (${factor1})`, // Display combination in name
+                            boxpoints: 'all',
+                            jitter: 0.3,
+                            pointpos: -1.8,
+                            marker: {
+                                size: 4,
+                                color: colors[colorIndex % colors.length],
+                                opacity: 0.7
+                            },
+                            line: {
+                                color: colors[colorIndex % colors.length]
+                            },
+                            hovertemplate: `${factor1ColName}: ${factor1}<br>${factor2ColName}: ${factor2}<br>${yieldColName}: %{y}<extra></extra>`
+                        });
+                        colorIndex++;
+                    }
+                });
+            });
+
+            const layout = {
+                title: `${yieldColName} Distribution by Treatment Combination (${factor1ColName} & ${factor2ColName})`,
+                yaxis: { title: yieldColName },
+                xaxis: { title: 'Treatment Combinations', automargin: true },
+                boxmode: 'group',
+                height: 500,
+                showlegend: true,
+                legend: {
+                    orientation: "h",
+                    yanchor:"bottom",
+                    y:1.02,
+                    xanchor:"right",
+                    x:1
+                },
+                margin: {
+                    l: 50,
+                    r: 50,
+                    b: 150,
+                    t: 50,
+                    pad: 4
+                }
+            };
+            Plotly.newPlot(plotId, traces, layout);
+        }
+
+        // Create Bar Chart for a specific yield
+        function createBarChart(stats, factor1ColName, factor2ColName, yieldColName, chartId, statsData) {
+            const x = [];
+            const y = [];
+            const stdDev = [];
+
+            // Ensure x-axis categories are sorted according to factor order
+            stats.factor1Levels.forEach(f1Level => {
+                stats.factor2Levels.forEach(f2Level => {
+                    const combo = statsData.combinations.find(s => s.factor1 === f1Level && s.factor2 === f2Level);
+                    if (combo) {
+                        x.push(`${combo.factor1} - ${combo.factor2}`);
+                        y.push(parseFloat(combo.mean));
+                        stdDev.push(parseFloat(combo.stdDev));
+                    }
+                });
+            });
+
+            // Update header text dynamically for the chart section
+            const chartHeaderElement = document.getElementById(`barChart${chartId.replace('barChart', '')}Header`);
+            if (chartHeaderElement) {
+                chartHeaderElement.textContent = yieldColName;
+            }
+
+            const trace = {
+                x: x,
+                y: y,
+                type: 'bar',
+                error_y: {
+                    type: 'data',
+                    array: stdDev,
+                    visible: true
+                },
+                marker: {
+                    color: y.map(val => val > 10 ? '#34D399' : (val > 9 ? '#6EE7B7' : (val > 8 ? '#FBBF24' : '#DC2626'))),
+                    line: {
+                        color: 'rgba(0,0,0,0.6)',
+                        width: 1
+                    }
+                },
+                hovertemplate: `Combination: %{x}<br>Mean ${yieldColName}: %{y:.2f}<br>Std Dev: %{customdata:.2f}<extra></extra>`,
+                customdata: stdDev,
+                text: y.map(val => val.toFixed(2)), // Add text labels
+                textposition: 'outside' // Position text labels outside the bars
+            };
+
+            const layout = {
+                title: `Mean ${yieldColName} by Treatment Combination (with Standard Deviation) (${factor1ColName} & ${factor2ColName})`,
+                xaxis: { title: 'Treatment Combination', automargin: true },
+                yaxis: { title: `Mean ${yieldColName}` },
+                height: 500,
+                margin: {
+                    l: 50,
+                    r: 50,
+                    b: 150,
+                    t: 50,
+                    pad: 4
+                }
+            };
+            Plotly.newPlot(chartId, [trace], layout);
+        }
+
+        // Main function to render all analysis results
+        function renderAllAnalysis(data, factor1Col, factor2Col, replicationCol, yield1Col, yield2Col) {
+            document.getElementById('analysisResults').style.display = 'block'; // Show results section
+            document.getElementById('factorOrderSection').style.display = 'block'; // Show factor order section
+
+            currentRawData = data;
+            selectedFactor1Col = factor1Col;
+            selectedFactor2Col = factor2Col;
+            selectedReplicationCol = replicationCol;
+            selectedYield1Col = yield1Col;
+            selectedYield2Col = yield2Col;
+
+            // Initialize custom factor orders if they haven't been set yet (e.g., on first data process)
+            if (originalFactor1Levels.length === 0 && selectedFactor1Col) {
+                originalFactor1Levels = [...new Set(data.map(row => row[selectedFactor1Col]))].sort();
+                customFactor1Order = [...originalFactor1Levels];
+            }
+            if (originalFactor2Levels.length === 0 && selectedFactor2Col) {
+                originalFactor2Levels = [...new Set(data.map(row => row[selectedFactor2Col]))].sort();
+                customFactor2Order = [...originalFactor2Levels];
+            }
+
+            populateFactorOrderLists(); // Render the draggable lists
+
+            const processedStats = processData(currentRawData, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, selectedYield2Col);
+
+            displayDescriptiveStats(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, selectedYield2Col);
+            displayLSDTable(processedStats.lsdValues, selectedYield1Col, selectedYield2Col);
+            displayMainEffectsTable(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, selectedYield2Col);
+            displayInteractionEffectsTable(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, selectedYield2Col);
+
+            // Generate plots for Yield 1
+            createBoxPlot(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, 'boxPlot1', processedStats.yield1Stats);
+            createBarChart(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield1Col, 'barChart1', processedStats.yield1Stats);
+
+            // Generate plots for Yield 2
+            createBoxPlot(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield2Col, 'boxPlot2', processedStats.yield2Stats);
+            createBarChart(processedStats, selectedFactor1Col, selectedFactor2Col, selectedYield2Col, 'barChart2', processedStats.yield2Stats);
+        }
+
+        // Populate dropdowns with headers (used for initial column mapping)
+        function populateDropdowns(headers) {
+            const dropdowns = [
+                document.getElementById('factor1ColSelect'),
+                document.getElementById('factor2ColSelect'),
+                document.getElementById('replicationColSelect'),
+                document.getElementById('yield1ColSelect'),
+                document.getElementById('yield2ColSelect')
+            ];
+
+            dropdowns.forEach(select => {
+                select.innerHTML = '<option value="">-- Select Column --</option>'; // Clear and add default
+                headers.forEach(header => {
+                    const option = document.createElement('option');
+                    option.value = header;
+                    option.textContent = header;
+                    select.appendChild(option);
+                });
+            });
+
+            // Attempt to pre-select default columns if they exist in the headers
+            if (headers.includes(defaultColNames.factor1)) {
+                document.getElementById('factor1ColSelect').value = defaultColNames.factor1;
+            }
+            if (headers.includes(defaultColNames.factor2)) {
+                document.getElementById('factor2ColSelect').value = defaultColNames.factor2;
+            }
+            if (headers.includes(defaultColNames.replication)) {
+                document.getElementById('replicationColSelect').value = defaultColNames.replication;
+            }
+            if (headers.includes(defaultColNames.yield1)) {
+                document.getElementById('yield1ColSelect').value = defaultColNames.yield1;
+            }
+            if (headers.includes(defaultColNames.yield2)) {
+                document.getElementById('yield2ColSelect').value = defaultColNames.yield2;
+            }
+        }
+
+        // Event listener for XLSX file upload
+        document.getElementById('xlsxFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            const loadingMessage = document.getElementById('loadingMessage');
+            const errorMessage = document.getElementById('errorMessage');
+            const columnMappingSection = document.getElementById('columnMappingSection');
+            const analysisResults = document.getElementById('analysisResults');
+            const factorOrderSection = document.getElementById('factorOrderSection');
+
+
+            if (file) {
+                loadingMessage.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+                columnMappingSection.style.display = 'none'; // Hide mapping until headers are read
+                analysisResults.style.display = 'none'; // Hide results until processed
+                factorOrderSection.style.display = 'none'; // Hide order section
+
+                const reader = new FileReader();
+
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const json = XLSX.utils.sheet_to_json(worksheet);
+
+                        if (json.length === 0) {
+                            errorMessage.textContent = 'Error: The uploaded XLSX file appears to be empty or has no data rows.';
+                            errorMessage.classList.remove('hidden');
+                            loadingMessage.classList.add('hidden');
+                            return;
+                        }
+
+                        // Store raw data and extract all headers
+                        currentRawData = json;
+                        allHeaders = Object.keys(json[0]); // Assumes first row contains headers
+
+                        populateDropdowns(allHeaders);
+                        columnMappingSection.style.display = 'block'; // Show column mapping
+                        loadingMessage.classList.add('hidden');
+
+                        // Reset factor orders when a new file is uploaded
+                        originalFactor1Levels = [];
+                        customFactor1Order = [];
+                        originalFactor2Levels = [];
+                        customFactor2Order = [];
+
+                    } catch (error) {
+                        errorMessage.textContent = `Error processing file: ${error.message}`;
+                        errorMessage.classList.remove('hidden');
+                        loadingMessage.classList.add('hidden');
+                        currentRawData = [];
+                        allHeaders = [];
+                        populateDropdowns([]); // Clear dropdowns
+                    }
+                };
+                reader.onerror = function(error) {
+                    errorMessage.textContent = `Error reading file: ${error.message}`;
+                    errorMessage.classList.remove('hidden');
+                    loadingMessage.classList.add('hidden');
+                    currentRawData = [];
+                    allHeaders = [];
+                    populateDropdowns([]); // Clear dropdowns
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                // If no file selected, hide mapping section, and analysis results
+                // Also clear any previous data
+                currentRawData = [];
+                allHeaders = [];
+                populateDropdowns([]);
+                columnMappingSection.style.display = 'none';
+                analysisResults.style.display = 'none';
+                factorOrderSection.style.display = 'none';
+                document.getElementById('errorMessage').classList.add('hidden');
+                document.getElementById('loadingMessage').classList.add('hidden');
+            }
+        });
+
+        // Event listener for the "Process Data" button
+        document.getElementById('processDataBtn').addEventListener('click', function() {
+            selectedFactor1Col = document.getElementById('factor1ColSelect').value;
+            selectedFactor2Col = document.getElementById('factor2ColSelect').value;
+            selectedReplicationCol = document.getElementById('replicationColSelect').value;
+            selectedYield1Col = document.getElementById('yield1ColSelect').value;
+            selectedYield2Col = document.getElementById('yield2ColSelect').value;
+            const errorMessage = document.getElementById('errorMessage');
+
+            if (!selectedFactor1Col || !selectedFactor2Col || !selectedReplicationCol || !selectedYield1Col || !selectedYield2Col) {
+                errorMessage.textContent = 'Please select a column for all required data types.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+
+            errorMessage.classList.add('hidden');
+            renderAllAnalysis(currentRawData, selectedFactor1Col, selectedFactor2Col, selectedReplicationCol, selectedYield1Col, selectedYield2Col);
+        });
+
+        // Event listener for the "Apply Order & Re-process" button
+        document.getElementById('applyOrderBtn').addEventListener('click', function() {
+            if (!currentRawData || currentRawData.length === 0) {
+                document.getElementById('errorMessage').textContent = 'Please upload and process data first.';
+                document.getElementById('errorMessage').classList.remove('hidden');
+                return;
+            }
+            if (!selectedFactor1Col || !selectedFactor2Col || !selectedReplicationCol || !selectedYield1Col || !selectedYield2Col) {
+                document.getElementById('errorMessage').textContent = 'Please select columns in the mapping section first.';
+                document.getElementById('errorMessage').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('errorMessage').classList.add('hidden');
+            renderAllAnalysis(currentRawData, selectedFactor1Col, selectedFactor2Col, selectedReplicationCol, selectedYield1Col, selectedYield2Col);
+        });
+
+        // Event listeners for reset buttons
+        document.getElementById('resetFactor1OrderBtn').addEventListener('click', () => resetOrder('factor1'));
+        document.getElementById('resetFactor2OrderBtn').addEventListener('click', () => resetOrder('factor2'));
+
+
+        // Helper to convert HTML table to a 2D array of text for XLSX/Clipboard
+        function tableToArray(tableId) {
+            const table = document.getElementById(tableId);
+            if (!table) return [];
+
+            const data = [];
+            const rows = table.querySelectorAll('tr');
+
+            rows.forEach(row => {
+                const rowData = [];
+                const cols = row.querySelectorAll('th, td');
+                cols.forEach(col => {
+                    // Normalize text (remove extra spaces, newlines, etc.)
+                    rowData.push(col.textContent.trim().replace(/\s+/g, ' '));
+                });
+                data.push(rowData);
+            });
+            return data;
+        }
+
+        // Function to get the display title of a table using its ID
+        function getTableDisplayTitle(tableId) {
+            if (tableId === 'descriptiveStats') {
+                const h2Element = document.querySelector('#descriptiveStats').closest('.card').querySelector('h2');
+                return h2Element ? h2Element.textContent.trim() : 'Descriptive Statistics';
+            } else if (tableId === 'lsdTable') { // Added LSD table title retrieval
+                const h2Element = document.querySelector('#lsdTable').closest('.card').querySelector('h2');
+                return h2Element ? h2Element.textContent.trim() : 'LSD Values (Illustrative)';
+            } else if (tableId === 'mainEffectsTable') {
+                const h3Element = document.querySelector('#mainEffectsTable').closest('.card').querySelector('h3:first-of-type');
+                return h3Element ? h3Element.textContent.trim() : 'Main Effects';
+            } else if (tableId === 'interactionEffectsTable') {
+                const h3Element = document.querySelector('#interactionEffectsTable').closest('.card').querySelector('h3:last-of-type');
+                // For interaction table, remove " - Yield (t/ha)" if present
+                let title = h3Element ? h3Element.textContent.trim() : 'Interaction Effects';
+                title = title.replace(/\s*-\s*Yield \(t\/ha\)/, '');
+                return title;
+            }
+            return tableId; // Fallback
+        }
+
+
+        // Export all tables to one XLSX sheet
+        document.getElementById('exportXLSXBtn').addEventListener('click', function() {
+            const wb = XLSX.utils.book_new();
+
+            // Add Descriptive Stats sheet
+            const ws1Data = tableToArray('descriptiveStats');
+            const ws1 = XLSX.utils.aoa_to_sheet(ws1Data);
+            XLSX.utils.book_append_sheet(wb, ws1, "Descriptive Stats");
+
+            // Add LSD Table sheet
+            const wsLsdData = tableToArray('lsdTable');
+            const wsLsd = XLSX.utils.aoa_to_sheet(wsLsdData);
+            XLSX.utils.book_append_sheet(wb, wsLsd, "LSD Values (Illustrative)");
+
+            // Add Main Effects sheet
+            const ws2Data = tableToArray('mainEffectsTable');
+            const ws2 = XLSX.utils.aoa_to_sheet(ws2Data);
+            XLSX.utils.book_append_sheet(wb, ws2, "Main Effects");
+
+            // Add Interaction Effects sheet
+            const ws3Data = tableToArray('interactionEffectsTable');
+            const ws3 = XLSX.utils.aoa_to_sheet(ws3Data);
+            XLSX.utils.book_append_sheet(wb, ws3, "Interaction Effects");
+
+            XLSX.writeFile(wb, "Analysis_Results.xlsx");
+        });
+
+        // Copy all tables to clipboard
+        document.getElementById('copyTablesBtn').addEventListener('click', function() {
+            let allTablesText = '';
+
+            const tableIds = ['descriptiveStats', 'lsdTable', 'mainEffectsTable', 'interactionEffectsTable']; // Added lsdTable
+            tableIds.forEach(id => {
+                const table = document.getElementById(id);
+                if (table) {
+                    const title = getTableDisplayTitle(id);
+                    allTablesText += `Table: ${title}\n`; // Use the robustly retrieved title
+                    const rows = table.querySelectorAll('tr');
+                    rows.forEach(row => {
+                        const rowData = [];
+                        const cols = row.querySelectorAll('th, td');
+                        cols.forEach(col => {
+                            rowData.push(col.textContent.trim().replace(/\s+/g, ' '));
+                        });
+                        allTablesText += rowData.join('\t') + '\n'; // Tab-separated columns
+                    });
+                    allTablesText += '\n\n'; // Extra newlines between tables
+                }
+            });
+
+            // Use document.execCommand('copy') for better compatibility within iframes
+            const textarea = document.createElement('textarea');
+            textarea.value = allTablesText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                const successful = document.execCommand('copy');
+                const msg = successful ? 'Tables copied to clipboard!' : 'Failed to copy tables.';
+                console.log(msg); // Log for debugging
+                // Optionally, display a custom message to the user
+                // alert(msg); // Avoid using alert in iframes
+            } catch (err) {
+                console.error('Oops, unable to copy', err);
+                // Optionally, display a custom message to the user
+                // alert('Error copying tables to clipboard.'); // Avoid using alert in iframes
+            }
+            document.body.removeChild(textarea);
+        });
+
+
+        // Initialize on page load: hide analysis results, show only the upload section
+        window.onload = function() {
+            document.getElementById('analysisResults').style.display = 'none';
+            document.getElementById('columnMappingSection').style.display = 'none';
+            document.getElementById('factorOrderSection').style.display = 'none'; // Hide order section initially
+        };
+    </script>
+</body>
+</html>
